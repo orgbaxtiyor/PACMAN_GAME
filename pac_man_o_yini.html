@@ -1,0 +1,906 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Pac-Man — Arkada O'yini</title>
+    <style>
+        /* Asosiy ranglar va arkada uslubi */
+        :root {
+            --bg-dark: #070913;
+            --panel-bg: #0f1429;
+            --wall-blue: #1d4ed8;
+            --wall-glow: #3b82f6;
+            --pacman-yellow: #facc15;
+            --pellet-color: #fde68a;
+            --text-main: #f8fafc;
+            --text-muted: #94a3b8;
+            --accent-cyan: #22d3ee;
+            --danger-red: #ef4444;
+            --success-green: #22c55e;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+
+        body {
+            background-color: var(--bg-dark);
+            color: var(--text-main);
+            font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 12px;
+            overflow-x: hidden;
+        }
+
+        /* Yuqori sarlavha va statistika paneli */
+        .game-header {
+            width: 100%;
+            max-width: 520px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            background: var(--panel-bg);
+            border: 2px solid #1e293b;
+            border-radius: 14px;
+            padding: 12px 18px;
+            margin-bottom: 12px;
+            box-shadow: 0 0 20px rgba(29, 78, 216, 0.25);
+        }
+
+        .stat-box {
+            display: flex;
+            flex-direction: column;
+            gap: 2px;
+        }
+
+        .stat-label {
+            font-size: 12px;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            color: var(--text-muted);
+            font-weight: 600;
+        }
+
+        .stat-value {
+            font-size: 22px;
+            font-weight: 800;
+            color: var(--pacman-yellow);
+            text-shadow: 0 0 10px rgba(250, 204, 21, 0.4);
+        }
+
+        .lives-container {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            height: 28px;
+        }
+
+        /* Jonlarni ko'rsatuvchi mini Pac-Man ikonkalari */
+        .life-icon {
+            width: 22px;
+            height: 22px;
+            background: var(--pacman-yellow);
+            border-radius: 50%;
+            position: relative;
+            box-shadow: 0 0 8px rgba(250, 204, 21, 0.6);
+            clip-path: polygon(100% 20%, 50% 50%, 100% 80%, 100% 100%, 0% 100%, 0% 0%, 100% 0%);
+        }
+
+        /* O'yin maydoni konteyneri */
+        .canvas-wrapper {
+            position: relative;
+            width: 100%;
+            max-width: 520px;
+            aspect-ratio: 19 / 21;
+            background: #04060e;
+            border: 3px solid var(--wall-blue);
+            border-radius: 16px;
+            box-shadow: 0 0 30px rgba(59, 130, 246, 0.35), inset 0 0 20px rgba(29, 78, 216, 0.2);
+            overflow: hidden;
+        }
+
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+
+        /* Boshlash / G'alaba / Yutqazish oynasi (Overlay) */
+        .overlay {
+            position: absolute;
+            inset: 0;
+            background: rgba(7, 9, 19, 0.86);
+            backdrop-filter: blur(4px);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            text-align: center;
+            padding: 24px;
+            z-index: 10;
+            transition: opacity 0.25s ease;
+        }
+
+        .overlay.hidden {
+            opacity: 0;
+            pointer-events: none;
+        }
+
+        .overlay-title {
+            font-size: 36px;
+            font-weight: 900;
+            letter-spacing: 1.5px;
+            margin-bottom: 10px;
+            color: var(--pacman-yellow);
+            text-shadow: 0 0 18px rgba(250, 204, 21, 0.6);
+        }
+
+        .overlay-title.gameover {
+            color: var(--danger-red);
+            text-shadow: 0 0 18px rgba(239, 68, 68, 0.6);
+        }
+
+        .overlay-title.victory {
+            color: var(--success-green);
+            text-shadow: 0 0 18px rgba(34, 197, 94, 0.6);
+        }
+
+        .overlay-subtitle {
+            font-size: 16px;
+            color: var(--text-muted);
+            margin-bottom: 24px;
+            line-height: 1.5;
+            max-width: 340px;
+        }
+
+        .final-score {
+            font-size: 20px;
+            font-weight: 700;
+            color: var(--accent-cyan);
+            margin-bottom: 22px;
+        }
+
+        .btn-arcade {
+            background: linear-gradient(135deg, #facc15 0%, #eab308 100%);
+            color: #090d16;
+            border: none;
+            border-radius: 12px;
+            padding: 14px 32px;
+            font-size: 18px;
+            font-weight: 800;
+            cursor: pointer;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            box-shadow: 0 6px 0 #a16207, 0 10px 20px rgba(250, 204, 21, 0.35);
+            transition: transform 0.1s ease, box-shadow 0.1s ease;
+        }
+
+        .btn-arcade:hover {
+            filter: brightness(1.06);
+        }
+
+        .btn-arcade:active {
+            transform: translateY(4px);
+            box-shadow: 0 2px 0 #a16207, 0 4px 10px rgba(250, 204, 21, 0.25);
+        }
+
+        /* Mobil va sensorli qurilmalar uchun D-pad boshqaruv tugmalari */
+        .controls-area {
+            margin-top: 14px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .dpad {
+            display: grid;
+            grid-template-columns: repeat(3, 62px);
+            grid-template-rows: repeat(3, 56px);
+            gap: 6px;
+        }
+
+        .dpad-btn {
+            background: linear-gradient(180deg, #1e293b 0%, #0f172a 100%);
+            border: 2px solid #334155;
+            border-radius: 14px;
+            color: var(--text-main);
+            font-size: 22px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            box-shadow: 0 4px 0 #020617;
+            touch-action: manipulation;
+        }
+
+        .dpad-btn:active {
+            transform: translateY(3px);
+            box-shadow: 0 1px 0 #020617;
+            border-color: var(--pacman-yellow);
+            color: var(--pacman-yellow);
+        }
+
+        .dpad-up { grid-column: 2; grid-row: 1; }
+        .dpad-left { grid-column: 1; grid-row: 2; }
+        .dpad-right { grid-column: 3; grid-row: 2; }
+        .dpad-down { grid-column: 2; grid-row: 3; }
+
+        .hint-text {
+            font-size: 12px;
+            color: var(--text-muted);
+            margin-top: 4px;
+            text-align: center;
+        }
+
+        @media (max-width: 420px) {
+            .dpad {
+                grid-template-columns: repeat(3, 56px);
+                grid-template-rows: repeat(3, 50px);
+            }
+            .overlay-title {
+                font-size: 28px;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Yuqori statistika paneli -->
+    <header class="game-header">
+        <div class="stat-box">
+            <span class="stat-label">Ochko</span>
+            <span class="stat-value" id="scoreDisplay">0</span>
+        </div>
+        <div class="stat-box" style="align-items: center;">
+            <span class="stat-label">Rekord</span>
+            <span class="stat-value" id="highScoreDisplay" style="color: var(--accent-cyan);">0</span>
+        </div>
+        <div class="stat-box" style="align-items: flex-end;">
+            <span class="stat-label">Jonlar</span>
+            <div class="lives-container" id="livesDisplay"></div>
+        </div>
+    </header>
+
+    <!-- O'yin maydoni -->
+    <main class="canvas-wrapper" id="canvasWrapper">
+        <canvas id="gameCanvas"></canvas>
+
+        <!-- Boshlash va yakunlash oynasi -->
+        <div class="overlay" id="gameOverlay">
+            <h1 class="overlay-title" id="overlayTitle">PAC-MAN</h1>
+            <p class="overlay-subtitle" id="overlaySubtitle">
+                Barcha sariq nuqtalarni yig'ing va arvohlardan qoching! Katta energiya sharlari arvohlarni zaiflashtiradi.
+            </p>
+            <div class="final-score hidden" id="finalScoreText"></div>
+            <button class="btn-arcade" id="startBtn">Boshlash</button>
+        </div>
+    </main>
+
+    <!-- Sensorli D-Pad boshqaruvi -->
+    <section class="controls-area">
+        <div class="dpad">
+            <button class="dpad-btn dpad-up" data-dir="UP" aria-label="Yuqoriga">▲</button>
+            <button class="dpad-btn dpad-left" data-dir="LEFT" aria-label="Chapga">◀</button>
+            <button class="dpad-btn dpad-right" data-dir="RIGHT" aria-label="O'ngga">▶</button>
+            <button class="dpad-btn dpad-down" data-dir="DOWN" aria-label="Pastga">▼</button>
+        </div>
+        <p class="hint-text">Klaviatura: Strelkalar yoki W A S D</p>
+    </section>
+
+    <script>
+        /**
+         * PAC-MAN O'YINI (Single-File Arcade Engine)
+         * 19x21 klassik labirint xaritasi:
+         * 1 = Devor
+         * 0 = Oddiy nuqta (10 ochko)
+         * 2 = Katta energiya nuqtasi (50 ochko, arvohlarni ko'k qiladi)
+         * 3 = Bo'sh yo'lak / Arvohlar uyasi
+         */
+        const INITIAL_MAP = [
+            [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],
+            [1,2,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,2,1],
+            [1,0,1,1,0,1,1,1,0,1,0,1,1,1,0,1,1,0,1],
+            [1,0,1,1,0,1,1,1,0,1,0,1,1,1,0,1,1,0,1],
+            [1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1],
+            [1,0,1,1,0,1,0,1,1,1,1,1,0,1,0,1,1,0,1],
+            [1,0,0,0,0,1,0,0,0,1,0,0,0,1,0,0,0,0,1],
+            [1,1,1,1,0,1,1,1,3,1,3,1,1,1,0,1,1,1,1],
+            [3,3,3,1,0,1,3,3,3,3,3,3,3,1,0,1,3,3,3],
+            [1,1,1,1,0,1,3,1,1,3,1,1,3,1,0,1,1,1,1],
+            [3,3,3,3,0,3,3,1,3,3,3,1,3,3,0,3,3,3,3],
+            [1,1,1,1,0,1,3,1,1,1,1,1,3,1,0,1,1,1,1],
+            [3,3,3,1,0,1,3,3,3,3,3,3,3,1,0,1,3,3,3],
+            [1,1,1,1,0,1,3,1,1,1,1,1,3,1,0,1,1,1,1],
+            [1,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,1],
+            [1,0,1,1,0,1,1,1,0,1,0,1,1,1,0,1,1,0,1],
+            [1,2,0,1,0,0,0,0,0,3,0,0,0,0,0,1,0,2,1],
+            [1,1,0,1,0,1,0,1,1,1,1,1,0,1,0,1,0,1,1],
+            [1,0,0,0,0,1,0,0,0,1,0,0,0,1,0,0,0,0,1],
+            [1,0,1,1,1,1,1,1,0,1,0,1,1,1,1,1,1,0,1],
+            [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1]
+        ];
+
+        const ROWS = INITIAL_MAP.length;    // 21
+        const COLS = INITIAL_MAP[0].length; // 19
+
+        // Yo'nalish vektorlari
+        const DIRS = {
+            NONE:  { x: 0,  y: 0,  angle: 0 },
+            RIGHT: { x: 1,  y: 0,  angle: 0 },
+            DOWN:  { x: 0,  y: 1,  angle: Math.PI / 2 },
+            LEFT:  { x: -1, y: 0,  angle: Math.PI },
+            UP:    { x: 0,  y: -1, angle: -Math.PI / 2 }
+        };
+
+        // DOM elementlar
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const wrapper = document.getElementById('canvasWrapper');
+        const scoreDisplay = document.getElementById('scoreDisplay');
+        const highScoreDisplay = document.getElementById('highScoreDisplay');
+        const livesDisplay = document.getElementById('livesDisplay');
+        const gameOverlay = document.getElementById('gameOverlay');
+        const overlayTitle = document.getElementById('overlayTitle');
+        const overlaySubtitle = document.getElementById('overlaySubtitle');
+        const finalScoreText = document.getElementById('finalScoreText');
+        const startBtn = document.getElementById('startBtn');
+
+        // O'yin holati o'zgaruvchilari
+        let map = [];
+        let tileSize = 24;
+        let score = 0;
+        let highScore = Number(localStorage.getItem('pacman_uz_highscore')) || 0;
+        let lives = 3;
+        let totalPellets = 0;
+        let gameState = 'START'; // 'START', 'PLAYING', 'PAUSED', 'GAMEOVER', 'VICTORY'
+        let powerTimer = 0;
+        let lastTimestamp = 0;
+        let animationFrameId = null;
+
+        // Pac-Man obyekti
+        const pacman = {
+            x: 9,
+            y: 16,
+            dir: DIRS.NONE,
+            nextDir: DIRS.NONE,
+            speed: 5.5, // katak/sekund
+            mouthOpen: 0.2,
+            mouthDir: 1,
+            lastAngle: 0
+        };
+
+        // Arvohlar konfiguratsiyasi
+        const GHOST_TEMPLATES = [
+            { name: 'Blinky', color: '#ef4444', startX: 9, startY: 8,  scatterX: 17, scatterY: 1,  personality: 'chase' },
+            { name: 'Pinky',  color: '#f472b6', startX: 8, startY: 10, scatterX: 1,  scatterY: 1,  personality: 'ambush' },
+            { name: 'Inky',   color: '#22d3ee', startX: 9, startY: 10, scatterX: 17, scatterY: 19, personality: 'random' },
+            { name: 'Clyde',  color: '#fb923c', startX: 10, startY: 10, scatterX: 1, scatterY: 19, personality: 'shy' }
+        ];
+
+        let ghosts = [];
+
+        // Web Audio API orqali oddiy retro tovushlar (tashqi faylsiz)
+        let audioCtx = null;
+        function playTone(freq, type, duration, vol = 0.05) {
+            try {
+                if (!audioCtx) {
+                    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+                }
+                if (audioCtx.state === 'suspended') audioCtx.resume();
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.type = type;
+                osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+                gain.gain.setValueAtTime(vol, audioCtx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+                osc.start();
+                osc.stop(audioCtx.currentTime + duration);
+            } catch (e) {
+                // Brauzer audio bloklasa xatolik bermasligi uchun
+            }
+        }
+
+        // Canvas o'lchamini konteynerga moslash
+        function resizeCanvas() {
+            const rect = wrapper.getBoundingClientRect();
+            const dpr = window.devicePixelRatio || 1;
+            canvas.width = rect.width * dpr;
+            canvas.height = rect.height * dpr;
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            tileSize = rect.width / COLS;
+            if (gameState !== 'PLAYING') {
+                render();
+            }
+        }
+
+        // Xaritani boshlang'ich holatga qaytarish
+        function resetMap() {
+            map = INITIAL_MAP.map(row => [...row]);
+            totalPellets = 0;
+            for (let r = 0; r < ROWS; r++) {
+                for (let c = 0; c < COLS; c++) {
+                    if (map[r][c] === 0 || map[r][c] === 2) {
+                        totalPellets++;
+                    }
+                }
+            }
+        }
+
+        // Pac-Man va arvohlarni boshlang'ich nuqtaga qo'yish
+        function resetPositions() {
+            pacman.x = 9;
+            pacman.y = 16;
+            pacman.dir = DIRS.NONE;
+            pacman.nextDir = DIRS.NONE;
+            pacman.lastAngle = 0;
+            powerTimer = 0;
+
+            ghosts = GHOST_TEMPLATES.map((tpl, idx) => ({
+                ...tpl,
+                x: tpl.startX,
+                y: tpl.startY,
+                dir: idx === 0 ? DIRS.LEFT : DIRS.UP,
+                speed: 4.3,
+                eaten: false
+            }));
+        }
+
+        // UI ko'rsatkichlarini yangilash
+        function updateUI() {
+            scoreDisplay.textContent = score;
+            if (score > highScore) {
+                highScore = score;
+                localStorage.setItem('pacman_uz_highscore', highScore);
+            }
+            highScoreDisplay.textContent = highScore;
+
+            livesDisplay.innerHTML = '';
+            for (let i = 0; i < lives; i++) {
+                const icon = document.createElement('div');
+                icon.className = 'life-icon';
+                livesDisplay.appendChild(icon);
+            }
+        }
+
+        // Yangi o'yinni boshlash
+        function startNewGame() {
+            score = 0;
+            lives = 3;
+            resetMap();
+            resetPositions();
+            updateUI();
+            gameState = 'PLAYING';
+            gameOverlay.classList.add('hidden');
+            lastTimestamp = performance.now();
+            playTone(520, 'triangle', 0.15, 0.08);
+        }
+
+        // O'yin yakuni oynasini ko'rsatish
+        function showEndScreen(isVictory) {
+            gameState = isVictory ? 'VICTORY' : 'GAMEOVER';
+            overlayTitle.textContent = isVictory ? "G'alaba!" : "O'yin tugadi";
+            overlayTitle.className = 'overlay-title ' + (isVictory ? 'victory' : 'gameover');
+            overlaySubtitle.textContent = isVictory
+                ? "Ajoyib! Siz labirintdagi barcha nuqtalarni muvaffaqiyatli yig'dingiz."
+                : "Arvohlar sizni tutib oldi. Yana bir bor urinib ko'ring!";
+            finalScoreText.textContent = `To'plangan ochko: ${score}`;
+            finalScoreText.classList.remove('hidden');
+            startBtn.textContent = "Qayta o'ynash";
+            gameOverlay.classList.remove('hidden');
+
+            if (isVictory) {
+                playTone(660, 'sine', 0.25, 0.08);
+            } else {
+                playTone(180, 'sawtooth', 0.35, 0.08);
+            }
+        }
+
+        // Katak devor emasligini tekshirish (tunnel o'tishini ham hisobga oladi)
+        function isWalkable(col, row) {
+            if (row === 10 && (col < 0 || col >= COLS)) return true; // Yon tunnel
+            if (row < 0 || row >= ROWS || col < 0 || col >= COLS) return false;
+            return map[row][col] !== 1;
+        }
+
+        // Pac-Man harakatini yangilash
+        function updatePacman(dt) {
+            // Og'iz ochilib-yopilish animatsiyasi
+            if (pacman.dir !== DIRS.NONE) {
+                pacman.mouthOpen += pacman.mouthDir * dt * 3.2;
+                if (pacman.mouthOpen >= 0.35) {
+                    pacman.mouthOpen = 0.35;
+                    pacman.mouthDir = -1;
+                } else if (pacman.mouthOpen <= 0.03) {
+                    pacman.mouthOpen = 0.03;
+                    pacman.mouthDir = 1;
+                }
+                pacman.lastAngle = pacman.dir.angle;
+            }
+
+            const centerX = Math.round(pacman.x);
+            const centerY = Math.round(pacman.y);
+            const distToCenter = Math.hypot(pacman.x - centerX, pacman.y - centerY);
+
+            // Keyingi yo'nalishga burilish imkoniyati
+            if (pacman.nextDir !== DIRS.NONE && pacman.nextDir !== pacman.dir) {
+                // Qarama-qarshi yo'nalishga darhol burilish mumkin
+                if (pacman.nextDir.x === -pacman.dir.x && pacman.nextDir.y === -pacman.dir.y) {
+                    pacman.dir = pacman.nextDir;
+                } else if (distToCenter < 0.22 && isWalkable(centerX + pacman.nextDir.x, centerY + pacman.nextDir.y)) {
+                    pacman.x = centerX;
+                    pacman.y = centerY;
+                    pacman.dir = pacman.nextDir;
+                }
+            }
+
+            if (pacman.dir === DIRS.NONE) return;
+
+            const step = pacman.speed * dt;
+            let nextX = pacman.x + pacman.dir.x * step;
+            let nextY = pacman.y + pacman.dir.y * step;
+
+            // Oldinda devor bo'lsa katak markazida to'xtash
+            const targetCol = centerX + pacman.dir.x;
+            const targetRow = centerY + pacman.dir.y;
+
+            if (!isWalkable(targetCol, targetRow)) {
+                if ((pacman.dir.x > 0 && nextX > centerX) ||
+                    (pacman.dir.x < 0 && nextX < centerX) ||
+                    (pacman.dir.y > 0 && nextY > centerY) ||
+                    (pacman.dir.y < 0 && nextY < centerY)) {
+                    nextX = centerX;
+                    nextY = centerY;
+                }
+            }
+
+            pacman.x = nextX;
+            pacman.y = nextY;
+
+            // Gorizontal tunneldan o'tish
+            if (pacman.x < -0.5) pacman.x = COLS - 0.5;
+            if (pacman.x > COLS - 0.5) pacman.x = -0.5;
+
+            // Nuqtalarni yeyish tekshiruvi
+            const gridX = Math.round(pacman.x);
+            const gridY = Math.round(pacman.y);
+            if (gridY >= 0 && gridY < ROWS && gridX >= 0 && gridX < COLS) {
+                const cell = map[gridY][gridX];
+                if (cell === 0) {
+                    map[gridY][gridX] = 3;
+                    score += 10;
+                    totalPellets--;
+                    updateUI();
+                    playTone(440, 'sine', 0.05, 0.03);
+                } else if (cell === 2) {
+                    map[gridY][gridX] = 3;
+                    score += 50;
+                    totalPellets--;
+                    powerTimer = 7.5; // 7.5 soniya davomida arvohlar zaiflashadi
+                    updateUI();
+                    playTone(720, 'square', 0.18, 0.06);
+                }
+
+                if (totalPellets <= 0) {
+                    showEndScreen(true);
+                }
+            }
+        }
+
+        // Arvohlar harakati va sun'iy intellekti
+        function updateGhosts(dt) {
+            if (powerTimer > 0) {
+                powerTimer = Math.max(0, powerTimer - dt);
+            }
+
+            const possibleDirs = [DIRS.UP, DIRS.LEFT, DIRS.DOWN, DIRS.RIGHT];
+
+            ghosts.forEach(ghost => {
+                const currentSpeed = powerTimer > 0 ? ghost.speed * 0.62 : ghost.speed;
+                const centerX = Math.round(ghost.x);
+                const centerY = Math.round(ghost.y);
+                const distToCenter = Math.hypot(ghost.x - centerX, ghost.y - centerY);
+
+                // Katak markaziga yetganda yangi yo'nalish tanlash
+                if (distToCenter < 0.12) {
+                    const validDirs = possibleDirs.filter(d => {
+                        // Orqaga keskin qaytmaslik (agar boshqa yo'l bo'lsa)
+                        if (d.x === -ghost.dir.x && d.y === -ghost.dir.y) return false;
+                        return isWalkable(centerX + d.x, centerY + d.y);
+                    });
+
+                    let chosenDir = ghost.dir;
+                    if (validDirs.length > 0) {
+                        if (powerTimer > 0 || ghost.personality === 'random') {
+                            // Zaiflashgan holatda yoki tasodifiy arvoh uchun
+                            chosenDir = validDirs[Math.floor(Math.random() * validDirs.length)];
+                        } else {
+                            // Nishon nuqtasini aniqlash
+                            let targetX = pacman.x;
+                            let targetY = pacman.y;
+
+                            if (ghost.personality === 'ambush') {
+                                targetX += pacman.dir.x * 3;
+                                targetY += pacman.dir.y * 3;
+                            } else if (ghost.personality === 'shy') {
+                                const distToPac = Math.hypot(ghost.x - pacman.x, ghost.y - pacman.y);
+                                if (distToPac < 5) {
+                                    targetX = ghost.scatterX;
+                                    targetY = ghost.scatterY;
+                                }
+                            }
+
+                            // Nishonga eng yaqin olib boruvchi yo'lni tanlash
+                            let minDist = Infinity;
+                            validDirs.forEach(d => {
+                                const nx = centerX + d.x;
+                                const ny = centerY + d.y;
+                                const dist = Math.hypot(nx - targetX, ny - targetY);
+                                if (dist < minDist) {
+                                    minDist = dist;
+                                    chosenDir = d;
+                                }
+                            });
+                        }
+                    } else {
+                        // Boshi berk ko'chada orqaga qaytish
+                        const reverseDir = { x: -ghost.dir.x, y: -ghost.dir.y, angle: 0 };
+                        if (isWalkable(centerX + reverseDir.x, centerY + reverseDir.y)) {
+                            chosenDir = reverseDir;
+                        }
+                    }
+
+                    if (chosenDir !== ghost.dir) {
+                        ghost.x = centerX;
+                        ghost.y = centerY;
+                        ghost.dir = chosenDir;
+                    }
+                }
+
+                ghost.x += ghost.dir.x * currentSpeed * dt;
+                ghost.y += ghost.dir.y * currentSpeed * dt;
+
+                // Tunnel o'tishi
+                if (ghost.x < -0.5) ghost.x = COLS - 0.5;
+                if (ghost.x > COLS - 0.5) ghost.x = -0.5;
+
+                // Pac-Man bilan to'qnashuvni tekshirish
+                const hitDist = Math.hypot(ghost.x - pacman.x, ghost.y - pacman.y);
+                if (hitDist < 0.65) {
+                    if (powerTimer > 0) {
+                        // Arvohni yeyish
+                        score += 200;
+                        updateUI();
+                        ghost.x = ghost.startX;
+                        ghost.y = ghost.startY;
+                        ghost.dir = DIRS.UP;
+                        playTone(880, 'triangle', 0.2, 0.08);
+                    } else {
+                        // Jon yo'qotish
+                        lives--;
+                        updateUI();
+                        playTone(200, 'sawtooth', 0.3, 0.08);
+                        if (lives <= 0) {
+                            showEndScreen(false);
+                        } else {
+                            resetPositions();
+                        }
+                    }
+                }
+            });
+        }
+
+        // Barcha elementlarni Canvas ga chizish
+        function render() {
+            const width = COLS * tileSize;
+            const height = ROWS * tileSize;
+            ctx.clearRect(0, 0, width, height);
+
+            // 1. Labirint devorlari va nuqtalarni chizish
+            for (let r = 0; r < ROWS; r++) {
+                for (let c = 0; c < COLS; c++) {
+                    const val = map[r][c];
+                    const px = c * tileSize;
+                    const py = r * tileSize;
+
+                    if (val === 1) {
+                        // Neon ko'k devor bloki
+                        ctx.fillStyle = '#172554';
+                        ctx.strokeStyle = '#3b82f6';
+                        ctx.lineWidth = 1.6;
+                        const pad = 1.5;
+                        ctx.beginPath();
+                        ctx.roundRect(px + pad, py + pad, tileSize - pad * 2, tileSize - pad * 2, 5);
+                        ctx.fill();
+                        ctx.stroke();
+                    } else if (val === 0) {
+                        // Oddiy nuqta
+                        ctx.fillStyle = '#fde68a';
+                        ctx.beginPath();
+                        ctx.arc(px + tileSize / 2, py + tileSize / 2, tileSize * 0.11, 0, Math.PI * 2);
+                        ctx.fill();
+                    } else if (val === 2) {
+                        // Miltillovchi katta energiya nuqtasi
+                        const pulse = 0.22 + Math.sin(performance.now() / 160) * 0.05;
+                        ctx.fillStyle = '#fef08a';
+                        ctx.shadowColor = '#facc15';
+                        ctx.shadowBlur = 10;
+                        ctx.beginPath();
+                        ctx.arc(px + tileSize / 2, py + tileSize / 2, tileSize * pulse, 0, Math.PI * 2);
+                        ctx.fill();
+                        ctx.shadowBlur = 0;
+                    }
+                }
+            }
+
+            // 2. Pac-Man chizish
+            const pacCx = (pacman.x + 0.5) * tileSize;
+            const pacCy = (pacman.y + 0.5) * tileSize;
+            const pacRadius = tileSize * 0.42;
+
+            ctx.save();
+            ctx.translate(pacCx, pacCy);
+            ctx.rotate(pacman.lastAngle);
+            ctx.fillStyle = '#facc15';
+            ctx.shadowColor = 'rgba(250, 204, 21, 0.5)';
+            ctx.shadowBlur = 8;
+            ctx.beginPath();
+            ctx.moveTo(0, 0);
+            ctx.arc(0, 0, pacRadius, pacman.mouthOpen * Math.PI, (2 - pacman.mouthOpen) * Math.PI);
+            ctx.closePath();
+            ctx.fill();
+            ctx.restore();
+
+            // 3. Arvohlarni chizish
+            ghosts.forEach(ghost => {
+                const gx = (ghost.x + 0.5) * tileSize;
+                const gy = (ghost.y + 0.5) * tileSize;
+                const gr = tileSize * 0.42;
+
+                // Zaiflashgan holatda ko'k (va oxirgi 2 soniyada oq-ko'k miltillovchi) rang
+                let bodyColor = ghost.color;
+                if (powerTimer > 0) {
+                    if (powerTimer < 2 && Math.floor(powerTimer * 6) % 2 === 0) {
+                        bodyColor = '#f8fafc';
+                    } else {
+                        bodyColor = '#2563eb';
+                    }
+                }
+
+                ctx.fillStyle = bodyColor;
+                ctx.beginPath();
+                ctx.arc(gx, gy - gr * 0.1, gr, Math.PI, 0, false);
+                ctx.lineTo(gx + gr, gy + gr * 0.85);
+
+                // Pastki to'lqinsimon etagi
+                const waves = 3;
+                const stepW = (gr * 2) / waves;
+                for (let i = 0; i < waves; i++) {
+                    const wx = gx + gr - i * stepW;
+                    ctx.lineTo(wx - stepW * 0.5, gy + gr * 0.55);
+                    ctx.lineTo(wx - stepW, gy + gr * 0.85);
+                }
+                ctx.closePath();
+                ctx.fill();
+
+                // Arvoh ko'zlari
+                ctx.fillStyle = '#ffffff';
+                const eyeOffsetX = gr * 0.34;
+                const eyeOffsetY = -gr * 0.15;
+                const eyeR = gr * 0.24;
+
+                ctx.beginPath();
+                ctx.arc(gx - eyeOffsetX, gy + eyeOffsetY, eyeR, 0, Math.PI * 2);
+                ctx.arc(gx + eyeOffsetX, gy + eyeOffsetY, eyeR, 0, Math.PI * 2);
+                ctx.fill();
+
+                // Qorachiqlar
+                ctx.fillStyle = powerTimer > 0 ? '#ef4444' : '#0f172a';
+                const pupilShiftX = ghost.dir.x * (eyeR * 0.4);
+                const pupilShiftY = ghost.dir.y * (eyeR * 0.4);
+                ctx.beginPath();
+                ctx.arc(gx - eyeOffsetX + pupilShiftX, gy + eyeOffsetY + pupilShiftY, eyeR * 0.5, 0, Math.PI * 2);
+                ctx.arc(gx + eyeOffsetX + pupilShiftX, gy + eyeOffsetY + pupilShiftY, eyeR * 0.5, 0, Math.PI * 2);
+                ctx.fill();
+            });
+        }
+
+        // Asosiy o'yin tsikli (Game Loop)
+        function gameLoop(timestamp) {
+            const dt = Math.min((timestamp - lastTimestamp) / 1000, 0.05);
+            lastTimestamp = timestamp;
+
+            if (gameState === 'PLAYING') {
+                updatePacman(dt);
+                if (gameState === 'PLAYING') {
+                    updateGhosts(dt);
+                }
+            }
+
+            render();
+            animationFrameId = requestAnimationFrame(gameLoop);
+        }
+
+        // Yo'nalishni o'rnatish funksiyasi
+        function setDirection(dirKey) {
+            if (DIRS[dirKey]) {
+                pacman.nextDir = DIRS[dirKey];
+            }
+        }
+
+        // Klaviatura hodisalari (Strelkalar va WASD)
+        window.addEventListener('keydown', (e) => {
+            const key = e.key.toLowerCase();
+            if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(key)) {
+                e.preventDefault();
+            }
+
+            if (key === 'arrowup' || key === 'w') setDirection('UP');
+            else if (key === 'arrowdown' || key === 's') setDirection('DOWN');
+            else if (key === 'arrowleft' || key === 'a') setDirection('LEFT');
+            else if (key === 'arrowright' || key === 'd') setDirection('RIGHT');
+            else if (key === 'enter' && gameState !== 'PLAYING') {
+                startNewGame();
+            }
+        });
+
+        // Sensorli D-Pad tugmalari
+        document.querySelectorAll('.dpad-btn').forEach(btn => {
+            const handleInput = (e) => {
+                e.preventDefault();
+                const dir = btn.getAttribute('data-dir');
+                setDirection(dir);
+            };
+            btn.addEventListener('touchstart', handleInput, { passive: false });
+            btn.addEventListener('mousedown', handleInput);
+        });
+
+        // Canvas ustida surish (Swipe) boshqaruvi
+        let touchStartX = 0;
+        let touchStartY = 0;
+        canvas.addEventListener('touchstart', (e) => {
+            touchStartX = e.touches[0].clientX;
+            touchStartY = e.touches[0].clientY;
+        }, { passive: true });
+
+        canvas.addEventListener('touchend', (e) => {
+            const dx = e.changedTouches[0].clientX - touchStartX;
+            const dy = e.changedTouches[0].clientY - touchStartY;
+            if (Math.abs(dx) < 20 && Math.abs(dy) < 20) return;
+
+            if (Math.abs(dx) > Math.abs(dy)) {
+                setDirection(dx > 0 ? 'RIGHT' : 'LEFT');
+            } else {
+                setDirection(dy > 0 ? 'DOWN' : 'UP');
+            }
+        }, { passive: true });
+
+        // Boshlash tugmasi
+        startBtn.addEventListener('click', startNewGame);
+
+        // Oyna o'lchami o'zgarganda qayta moslash
+        window.addEventListener('resize', resizeCanvas);
+
+        // Sahifa yuklanganda ishga tushirish
+        window.onload = function () {
+            resetMap();
+            resetPositions();
+            updateUI();
+            resizeCanvas();
+            lastTimestamp = performance.now();
+            animationFrameId = requestAnimationFrame(gameLoop);
+        };
+    </script>
+</body>
+</html>
